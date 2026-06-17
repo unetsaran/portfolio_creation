@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Багц оптимизацийн платформ</title>
+<style>
+  :root {
+    --bg: #0f1722;
+    --panel: #16202e;
+    --panel-2: #1d2a3a;
+    --line: #2a3a4f;
+    --text: #e6edf5;
+    --muted: #9fb0c3;
+    --accent: #4da3ff;
+    --accent-2: #ffb84d;
+    --green: #3ad29f;
+    --red: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  header {
+    padding: 16px 24px;
+    background: linear-gradient(90deg, #16202e, #1d2a3a);
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "select frontier"
+      "optimal frontierdata";
+    gap: 16px;
+    padding: 16px;
+    align-items: start;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .panel h2 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel h2 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  #panel-select { grid-area: select; }
+  #panel-frontier { grid-area: frontier; }
+  #panel-frontier-data { grid-area: frontierdata; }
+  #panel-optimal { grid-area: optimal; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td input[type="number"], td input[type="text"] {
+    width: 78px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 5px 6px;
+    font-size: 13px;
+  }
+  td input[type="text"].name { width: 100%; }
+  .chk { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { color: var(--muted); font-size: 12px; }
+  .field input {
+    width: 110px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  button {
+    background: var(--accent);
+    color: #06121f;
+    border: none;
+    border-radius: 7px;
+    padding: 8px 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  button:hover { filter: brightness(1.08); }
+
+  .add-row { display: flex; gap: 8px; margin-top: 10px; }
+  .add-row input {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+  canvas { width: 100%; display: block; background: var(--panel-2); border-radius: 8px; }
+
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .metric {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .metric .label { color: var(--muted); font-size: 12px; }
+  .metric .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .metric .value.green { color: var(--green); }
+  .metric .value.accent { color: var(--accent-2); }
+
+  .weights .wrow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .weights .wname { width: 180px; font-size: 13px; }
+  .weights .wbarwrap { flex: 1; background: var(--panel-2); border-radius: 5px; height: 18px; overflow: hidden; }
+  .weights .wbar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); }
+  .weights .wval { width: 60px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .muted { color: var(--muted); }
+  .scrollx { overflow-x: auto; }
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: 1fr; grid-template-areas: "select" "frontier" "frontierdata" "optimal"; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Багц оптимизацийн платформ</h1>
+  <p>Хөрөнгийн хэрэгслүүдийг сонгож, үр ашигт хил болон оптимал багцыг тооцоолно (Марковицын загвар)</p>
+</header>
+
+<div class="grid">
+  <!-- ДЭЭД ЗҮҮН: Хэрэгсэл сонголт -->
+  <section class="panel" id="panel-select">
+    <h2><span class="dot"></span>Хөрөнгийн хэрэгсэл сонгох</h2>
+    <div class="scrollx">
+      <table id="instr-table">
+        <thead>
+          <tr>
+            <th style="width:34px"></th>
+            <th>Хэрэгсэл</th>
+            <th>10 жилийн дундаж өгөөж (%)</th>
+            <th>Стандарт хазайлт (%)</th>
+          </tr>
+        </thead>
+        <tbody id="instr-body"></tbody>
+      </table>
+    </div>
+
+    <div id="other-add" style="display:none;">
+      <div class="add-row">
+        <input type="text" id="new-instr-name" placeholder="Шинэ хэрэгслийн нэр" />
+        <input type="number" id="new-instr-ret" placeholder="Өгөөж %" step="0.1" style="max-width:110px;" />
+        <input type="number" id="new-instr-std" placeholder="Станд. хаз. %" step="0.1" style="max-width:120px;" />
+        <button id="btn-add-instr">Нэмэх</button>
+      </div>
+      <div class="hint">«Бусад» сонгогдсон тул жагсаалтад шинэ хэрэгсэл нэмэх боломжтой.</div>
+    </div>
+
+    <div class="controls">
+      <div class="field">
+        <label>Дундаж хамаарал (корреляци)</label>
+        <input type="number" id="corr" value="0.20" step="0.05" min="-0.99" max="0.99" />
+      </div>
+      <div class="field">
+        <label>Эрсдэлгүй өгөөж (%)</label>
+        <input type="number" id="rf" value="2.0" step="0.25" />
+      </div>
+      <button id="btn-optimize">Тооцоолох</button>
+      <button class="secondary" id="btn-reset">Түүхэн өгөгдөл сэргээх</button>
+    </div>
+    <div class="hint">Өгөгдлийг засварлаж болно. Анхдагчаар түүхэн утгууд харагдана.</div>
+  </section>
+
+  <!-- ДЭЭД БАРУУН: Үр ашигт хил -->
+  <section class="panel" id="panel-frontier">
+    <h2><span class="dot"></span>Үр ашигт хил (Efficient Frontier)</h2>
+    <canvas id="frontier-canvas" width="640" height="420"></canvas>
+    <div class="hint" id="frontier-hint">Хэрэгсэл сонгоод «Тооцоолох» дарна уу.</div>
+  </section>
+
+  <!-- БАРУУН ДООД: Хилийг тодорхойлсон өгөгдөл -->
+  <section class="panel" id="panel-frontier-data">
+    <h2><span class="dot"></span>Хилийг тодорхойлсон өгөгдөл</h2>
+    <div class="scrollx">
+      <table id="frontier-table">
+        <thead>
+          <tr>
+            <th>Цэг №</th>
+            <th>Эрсдэл (станд. хаз. %)</th>
+            <th>Өгөөж (%)</th>
+            <th>Шарпын харьцаа</th>
+          </tr>
+        </thead>
+        <tbody id="frontier-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ДООД ЗҮҮН: Оптимал багц ба жин -->
+  <section class="panel" id="panel-optimal">
+    <h2><span class="dot"></span>Оптимал багц (хамгийн өндөр Шарпын харьцаа)</h2>
+    <div class="metrics">
+      <div class="metric">
+        <div class="label">Хүлээгдэж буй өгөөж</div>
+        <div class="value green" id="m-return">—</div>
+      </div>
+      <div class="metric">
+        <div class="label">Эрсдэл (станд. хазайлт)</div>
+        <div class="value" id="m-risk">—</div>
+      </div>
+      <div class="metric">
+        <div class="label">Шарпын харьцаа</div>
+        <div class="value accent" id="m-sharpe">—</div>
+      </div>
+    </div>
+    <h2 style="font-size:14px;"><span class="dot" style="background:var(--green)"></span>Хөрөнгийн жин</h2>
+    <div class="weights" id="weights"></div>
+  </section>
+</div>
+
+<script>
+// ====== Анхдагч (түүхэн) өгөгдөл — 10 жилийн дундаж өгөөж ба стандарт хазайлт (%) ======
+const DEFAULT_INSTRUMENTS = [
+  { name: "Хувьцаа (Equities)",                              ret: 10.0, std: 16.0, sel: true,  fixed: true },
+  { name: "ETF сан (ETFs)",                                  ret: 9.0,  std: 14.0, sel: true,  fixed: true },
+  { name: "Хадгаламжийн сертификат (CD)",                    ret: 2.5,  std: 1.0,  sel: false, fixed: true },
+  { name: "Үл хөдлөхийн сан (REITs)",                        ret: 8.0,  std: 18.0, sel: true,  fixed: true },
+  { name: "Корпорацийн бонд (Corporate Bonds)",              ret: 4.5,  std: 7.0,  sel: true,  fixed: true },
+  { name: "Засгийн газрын бонд (Government Bonds)",          ret: 3.0,  std: 5.0,  sel: true,  fixed: true },
+  { name: "Хөрөнгөөр баталгаажсан үнэт цаас (ABS)",          ret: 4.0,  std: 8.0,  sel: false, fixed: true },
+  { name: "Мөнгөний зах зээлийн хэрэгсэл (Money Market)",    ret: 2.0,  std: 0.8,  sel: false, fixed: true },
+  { name: "Дериватив (Derivatives)",                         ret: 12.0, std: 25.0, sel: false, fixed: true },
+  { name: "Уул уурхайн бүтээгдэхүүн (Mining Products)",      ret: 11.0, std: 28.0, sel: false, fixed: true },
+  { name: "Бусад (Other)",                                   ret: 0.0,  std: 0.0,  sel: false, fixed: true, isOther: true },
+];
+
+let instruments = clone(DEFAULT_INSTRUMENTS);
+
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+
+// ====== Хэрэгслийн хүснэгт зурах ======
+function renderInstruments(){
+  const tb = document.getElementById('instr-body');
+  tb.innerHTML = '';
+  instruments.forEach((ins, i) => {
+    const tr = document.createElement('tr');
+    const isOther = !!ins.isOther;
+    tr.innerHTML = `
+      <td><input type="checkbox" class="chk" data-i="${i}" ${ins.sel?'checked':''} /></td>
+      <td>${isOther
+            ? `<span>${escapeHtml(ins.name)}</span>`
+            : `<input type="text" class="name" data-i="${i}" data-f="name" value="${escapeHtml(ins.name)}" />`}</td>
+      <td>${isOther ? '<span class="muted">—</span>'
+            : `<input type="number" step="0.1" data-i="${i}" data-f="ret" value="${ins.ret}" />`}</td>
+      <td>${isOther ? '<span class="muted">—</span>'
+            : `<input type="number" step="0.1" data-i="${i}" data-f="std" value="${ins.std}" />`}</td>
+    `;
+    tb.appendChild(tr);
+  });
+
+  // Listeners
+  tb.querySelectorAll('input.chk').forEach(c => c.addEventListener('change', e => {
+    const i = +e.target.dataset.i;
+    instruments[i].sel = e.target.checked;
+    if (instruments[i].isOther) toggleOtherAdd();
+  }));
+  tb.querySelectorAll('input[data-f]').forEach(inp => inp.addEventListener('change', e => {
+    const i = +e.target.dataset.i, f = e.target.dataset.f;
+    instruments[i][f] = (f === 'name') ? e.target.value : parseFloat(e.target.value) || 0;
+  }));
+
+  toggleOtherAdd();
+}
+
+function toggleOtherAdd(){
+  const other = instruments.find(x => x.isOther);
+  document.getElementById('other-add').style.display = (other && other.sel) ? 'block' : 'none';
+}
+
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+// Шинэ хэрэгсэл нэмэх
+document.getElementById('btn-add-instr').addEventListener('click', () => {
+  const name = document.getElementById('new-instr-name').value.trim();
+  const ret = parseFloat(document.getElementById('new-instr-ret').value);
+  const std = parseFloat(document.getElementById('new-instr-std').value);
+  if (!name){ alert('Хэрэгслийн нэр оруулна уу.'); return; }
+  if (isNaN(ret) || isNaN(std)){ alert('Өгөөж ба стандарт хазайлтыг оруулна уу.'); return; }
+  // «Бусад»-ын өмнө шинэ мөр оруулна
+  const otherIdx = instruments.findIndex(x => x.isOther);
+  instruments.splice(otherIdx, 0, { name, ret, std, sel: true, fixed: false });
+  document.getElementById('new-instr-name').value = '';
+  document.getElementById('new-instr-ret').value = '';
+  document.getElementById('new-instr-std').value = '';
+  renderInstruments();
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  instruments = clone(DEFAULT_INSTRUMENTS);
+  renderInstruments();
+});
+
+// ====== Матрицын тооцоолол ======
+function buildCovariance(stds, corr){
+  const n = stds.length;
+  const cov = [];
+  for (let i=0;i<n;i++){
+    cov[i]=[];
+    for (let j=0;j<n;j++){
+      cov[i][j] = (i===j) ? stds[i]*stds[i] : corr*stds[i]*stds[j];
+    }
+  }
+  return cov;
+}
+function portReturn(w, rets){ let s=0; for (let i=0;i<w.length;i++) s+=w[i]*rets[i]; return s; }
+function portVar(w, cov){
+  let s=0;
+  for (let i=0;i<w.length;i++)
+    for (let j=0;j<w.length;j++)
+      s += w[i]*w[j]*cov[i][j];
+  return s;
+}
+
+// Монте-Карло + хил гаргах (long-only)
+function optimize(rets, stds, corr, rf){
+  const n = rets.length;
+  const cov = buildCovariance(stds, corr);
+  const N = 60000;
+  const pts = [];
+  let best = null;        // max Sharpe
+  for (let k=0;k<N;k++){
+    // Дирихле түгэлтээр санамсаргүй жин
+    const w = []; let sum=0;
+    for (let i=0;i<n;i++){ const e = -Math.log(Math.random()+1e-12); w.push(e); sum+=e; }
+    for (let i=0;i<n;i++) w[i]/=sum;
+    const ret = portReturn(w, rets);
+    const risk = Math.sqrt(Math.max(portVar(w, cov), 0));
+    const sharpe = risk > 1e-9 ? (ret - rf)/risk : -Infinity;
+    pts.push({ret, risk});
+    if (!best || sharpe > best.sharpe) best = {w:w.slice(), ret, risk, sharpe};
+  }
+
+  // Хязгаарын цэгүүд: тус бүр 100% жинтэй
+  for (let i=0;i<n;i++){
+    pts.push({ret: rets[i], risk: stds[i]});
+  }
+
+  // Үр ашигт хил: эрсдэлээр эрэмбэлж, дээд хүрээ (running max return)
+  const sorted = pts.slice().sort((a,b)=>a.risk-b.risk);
+  const frontier = [];
+  let maxRet = -Infinity;
+  for (const p of sorted){
+    if (p.ret > maxRet + 1e-9){ maxRet = p.ret; frontier.push(p); }
+  }
+
+  return { pts, frontier, best, cov };
+}
+
+// ====== Үндсэн ажиллагаа ======
+document.getElementById('btn-optimize').addEventListener('click', runOptimization);
+
+let lastResult = null;
+
+function runOptimization(){
+  const selected = instruments.filter(x => x.sel && !x.isOther);
+  if (selected.length < 2){
+    alert('Дор хаяж 2 хэрэгсэл сонгоно уу.');
+    return;
+  }
+  const rets = selected.map(x => x.ret);
+  const stds = selected.map(x => x.std);
+  const corr = parseFloat(document.getElementById('corr').value) || 0;
+  const rf = parseFloat(document.getElementById('rf').value) || 0;
+
+  const res = optimize(rets, stds, corr, rf);
+  lastResult = { res, selected, rf };
+
+  drawFrontier(res, rf);
+  renderFrontierTable(res, rf);
+  renderOptimal(res, selected);
+  document.getElementById('frontier-hint').textContent =
+    `${selected.length} хэрэгслээр ${res.frontier.length} хилийн цэг тооцоолов.`;
+}
+
+// ====== Үр ашигт хилийн график (canvas) ======
+function drawFrontier(res, rf){
+  const cv = document.getElementById('frontier-canvas');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+
+  const padL=58, padR=18, padT=18, padB=48;
+  const all = res.pts.concat([res.best]);
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for (const p of all){
+    minX=Math.min(minX,p.risk); maxX=Math.max(maxX,p.risk);
+    minY=Math.min(minY,p.ret);  maxY=Math.max(maxY,p.ret);
+  }
+  minX=Math.max(0,minX-0.5); maxX+=1; minY-=0.5; maxY+=0.5;
+
+  const sx = v => padL + (v-minX)/(maxX-minX)*(W-padL-padR);
+  const sy = v => H-padB - (v-minY)/(maxY-minY)*(H-padT-padB);
+
+  // Тор ба тэнхлэг
+  ctx.strokeStyle='#2a3a4f'; ctx.fillStyle='#9fb0c3'; ctx.lineWidth=1; ctx.font='11px Segoe UI';
+  const xticks=6, yticks=6;
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  for (let i=0;i<=xticks;i++){
+    const v=minX+(maxX-minX)*i/xticks, x=sx(v);
+    ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,H-padB); ctx.stroke();
+    ctx.fillText(v.toFixed(1), x, H-padB+6);
+  }
+  ctx.textAlign='right'; ctx.textBaseline='middle';
+  for (let i=0;i<=yticks;i++){
+    const v=minY+(maxY-minY)*i/yticks, y=sy(v);
+    ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(W-padR,y); ctx.stroke();
+    ctx.fillText(v.toFixed(1), padL-8, y);
+  }
+  // Тэнхлэгийн нэр
+  ctx.fillStyle='#e6edf5'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillText('Эрсдэл — стандарт хазайлт (%)', (padL+W-padR)/2, H-6);
+  ctx.save(); ctx.translate(14,(padT+H-padB)/2); ctx.rotate(-Math.PI/2);
+  ctx.textBaseline='top'; ctx.fillText('Өгөөж (%)', 0, 0); ctx.restore();
+
+  // Санамсаргүй багцуудын үүл
+  ctx.fillStyle='rgba(77,163,255,0.10)';
+  for (let i=0;i<res.pts.length;i+=4){
+    const p=res.pts[i];
+    ctx.beginPath(); ctx.arc(sx(p.risk),sy(p.ret),1.3,0,Math.PI*2); ctx.fill();
+  }
+
+  // Хилийн шугам
+  ctx.strokeStyle='#3ad29f'; ctx.lineWidth=2.5; ctx.beginPath();
+  res.frontier.forEach((p,i)=>{ const x=sx(p.risk),y=sy(p.ret); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+  ctx.stroke();
+
+  // Капиталын зах зээлийн шугам (CML) эрсдэлгүй цэгээс оптимал руу
+  const b=res.best;
+  ctx.strokeStyle='rgba(255,184,77,0.7)'; ctx.lineWidth=1.5; ctx.setLineDash([5,4]);
+  ctx.beginPath(); ctx.moveTo(sx(0),sy(rf)); ctx.lineTo(sx(b.risk),sy(b.ret));
+  // үргэлжлүүлэх
+  const ext=(maxX)/Math.max(b.risk,1e-6);
+  ctx.lineTo(sx(b.risk*ext), sy(rf+(b.ret-rf)*ext)); ctx.stroke(); ctx.setLineDash([]);
+
+  // Оптимал цэг
+  ctx.fillStyle='#ffb84d'; ctx.beginPath(); ctx.arc(sx(b.risk),sy(b.ret),6,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#06121f'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#e6edf5'; ctx.textAlign='left'; ctx.textBaseline='bottom';
+  ctx.fillText('Оптимал багц', sx(b.risk)+9, sy(b.ret)-6);
+
+  // Эрсдэлгүй цэг
+  ctx.fillStyle='#9fb0c3'; ctx.beginPath(); ctx.arc(sx(0),sy(rf),4,0,Math.PI*2); ctx.fill();
+}
+
+// ====== Хилийн өгөгдлийн хүснэгт ======
+function renderFrontierTable(res, rf){
+  const tb = document.getElementById('frontier-tbody');
+  tb.innerHTML = '';
+  // Тэгш зайтай дээж авах (хамгийн ихдээ 14 цэг)
+  const f = res.frontier;
+  const maxRows = 14;
+  const step = Math.max(1, Math.ceil(f.length / maxRows));
+  let idx = 1;
+  for (let i=0;i<f.length;i+=step){
+    const p=f[i];
+    const sharpe = p.risk>1e-9 ? (p.ret-rf)/p.risk : 0;
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${idx++}</td><td>${p.risk.toFixed(2)}</td><td>${p.ret.toFixed(2)}</td><td>${sharpe.toFixed(3)}</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+// ====== Оптимал багц ба жин ======
+function renderOptimal(res, selected){
+  const b = res.best;
+  const rf = parseFloat(document.getElementById('rf').value) || 0;
+  document.getElementById('m-return').textContent = b.ret.toFixed(2) + '%';
+  document.getElementById('m-risk').textContent   = b.risk.toFixed(2) + '%';
+  document.getElementById('m-sharpe').textContent = b.sharpe.toFixed(3);
+
+  const wrap = document.getElementById('weights');
+  wrap.innerHTML = '';
+  const maxW = Math.max(...b.w);
+  selected.forEach((ins,i)=>{
+    const pct = b.w[i]*100;
+    const row = document.createElement('div');
+    row.className = 'wrow';
+    row.innerHTML = `
+      <div class="wname">${escapeHtml(ins.name)}</div>
+      <div class="wbarwrap"><div class="wbar" style="width:${(b.w[i]/maxW*100).toFixed(1)}%"></div></div>
+      <div class="wval">${pct.toFixed(1)}%</div>`;
+    wrap.appendChild(row);
+  });
+}
+
+// Эхлүүлэх
+renderInstruments();
+runOptimization();
+</script>
+</body>
+</html>
